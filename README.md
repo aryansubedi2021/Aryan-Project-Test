@@ -42,11 +42,13 @@ Next.js 14 application for tracking candidates, PCC/attestation statuses, and fi
    npm run dev:clean
    ```
 
-   Or on Windows PowerShell:
+   If PowerShell blocks npm (execution policy), use Command Prompt or:
 
-   ```powershell
-   powershell -ExecutionPolicy Bypass -File scripts/start-dev.ps1
+   ```cmd
+   npm.cmd run dev:clean
    ```
+
+   Or double-click / run `scripts\start-dev.cmd`.
 
    Open **http://localhost:3000** (not 3001).
 

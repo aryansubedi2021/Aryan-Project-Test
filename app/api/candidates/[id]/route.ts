@@ -2,7 +2,11 @@ import { NextResponse } from "next/server";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { requireAuth, unauthorized } from "@/lib/auth-helpers";
-import { candidateSchema, statusUpdateSchema } from "@/lib/schemas";
+import {
+  attestationApplySchema,
+  candidateSchema,
+  statusUpdateSchema,
+} from "@/lib/schemas";
 import { logAuditChanges } from "@/lib/audit";
 import { syncCandidateFromLatestAttestationFile } from "@/lib/attestation-sync";
 import { deleteLocalFile } from "@/lib/storage";
@@ -61,6 +65,7 @@ export async function GET(_req: Request, { params }: Params) {
     const candidate = await prisma.candidate.findUnique({
       where: { id: params.id },
       include: {
+        country: { select: { id: true, name: true } },
         attestationFiles: { orderBy: { uploadedAt: "desc" } },
         auditLogs: { orderBy: { changedAt: "desc" }, take: 100 },
       },
@@ -88,6 +93,7 @@ export async function PATCH(req: Request, { params }: Params) {
 
     const existing = await prisma.candidate.findUnique({
       where: { id: params.id },
+      include: { country: { select: { name: true } } },
     });
     if (!existing) {
       return NextResponse.json({ error: "Not found" }, { status: 404 });
@@ -142,15 +148,92 @@ export async function PATCH(req: Request, { params }: Params) {
       if (data.pccStatus && data.pccStatus !== "COMPLETED") {
         updateData.attestationStatus = "PENDING";
         updateData.pccApprovedDate = null;
+        updateData.attestationApproveDate = null;
         updateData.pccReferenceNumber = null;
         updateData.pccDispatchNumber = null;
         await deleteAllAttestationFiles(params.id);
       }
 
-      if (data.attestationStatus && data.attestationStatus !== "COMPLETED") {
+      if (data.attestationStatus === "APPLIED") {
+        const applyParsed = attestationApplySchema.safeParse({
+          pccApprovedDate: data.pccApprovedDate,
+          approveDate: data.approveDate,
+          referenceNumber: data.referenceNumber,
+          dispatchNumber: data.dispatchNumber,
+        });
+        if (!applyParsed.success) {
+          return NextResponse.json(
+            {
+              error:
+                "Applied status requires PCC approved date, approve date, reference number, and dispatch number",
+            },
+            { status: 400 }
+          );
+        }
+        const apply = applyParsed.data;
+        updateData.attestationStatus = "APPLIED";
+        updateData.pccApprovedDate = new Date(apply.pccApprovedDate);
+        updateData.attestationApproveDate = new Date(apply.approveDate);
+        updateData.pccReferenceNumber = apply.referenceNumber.trim();
+        updateData.pccDispatchNumber = apply.dispatchNumber.trim();
+        if (existing.attestationStatus === "COMPLETED") {
+          await deleteAllAttestationFiles(params.id);
+        }
+      }
+
+      if (
+        data.attestationStatus &&
+        (data.attestationStatus === "PENDING" ||
+          data.attestationStatus === "NOT_REQUIRED")
+      ) {
         updateData.pccApprovedDate = null;
+        updateData.attestationApproveDate = null;
         updateData.pccReferenceNumber = null;
         updateData.pccDispatchNumber = null;
+        await deleteAllAttestationFiles(params.id);
+      }
+
+      if (data.attestationStatus === "COMPLETED") {
+        if (
+          !existing.pccReferenceNumber?.trim() ||
+          !existing.pccDispatchNumber?.trim() ||
+          !existing.pccApprovedDate
+        ) {
+          const canApplyInline =
+            data.referenceNumber?.trim() &&
+            data.dispatchNumber?.trim() &&
+            data.pccApprovedDate &&
+            data.approveDate;
+          if (!canApplyInline) {
+            return NextResponse.json(
+              {
+                error:
+                  "Complete Applied step first (reference and dispatch numbers required)",
+              },
+              { status: 400 }
+            );
+          }
+          const applyParsed = attestationApplySchema.safeParse({
+            pccApprovedDate: data.pccApprovedDate,
+            approveDate: data.approveDate,
+            referenceNumber: data.referenceNumber,
+            dispatchNumber: data.dispatchNumber,
+          });
+          if (applyParsed.success) {
+            const apply = applyParsed.data;
+            updateData.pccApprovedDate = new Date(apply.pccApprovedDate);
+            updateData.attestationApproveDate = new Date(apply.approveDate);
+            updateData.pccReferenceNumber = apply.referenceNumber.trim();
+            updateData.pccDispatchNumber = apply.dispatchNumber.trim();
+          }
+        }
+      }
+
+      if (
+        existing.attestationStatus === "COMPLETED" &&
+        data.attestationStatus &&
+        data.attestationStatus !== "COMPLETED"
+      ) {
         await deleteAllAttestationFiles(params.id);
       }
 
@@ -173,6 +256,7 @@ export async function PATCH(req: Request, { params }: Params) {
       const refreshed = await prisma.candidate.findUnique({
         where: { id: params.id },
         include: {
+          country: { select: { id: true, name: true } },
           attestationFiles: { orderBy: { uploadedAt: "desc" } },
           auditLogs: { orderBy: { changedAt: "desc" }, take: 100 },
         },
@@ -202,15 +286,36 @@ export async function PATCH(req: Request, { params }: Params) {
     }
 
     const data = parsed.data;
+
+    if (data.countryId) {
+      const country = await prisma.country.findUnique({
+        where: { id: data.countryId },
+      });
+      if (!country) {
+        return NextResponse.json({ error: "Invalid country" }, { status: 400 });
+      }
+    }
+
     const updated = await prisma.candidate.update({
       where: { id: params.id },
       data: {
-        ...data,
+        ...(data.name !== undefined ? { name: data.name } : {}),
+        ...(data.mobile !== undefined ? { mobile: data.mobile } : {}),
+        ...(data.email !== undefined ? { email: data.email } : {}),
+        ...(data.emailPassword !== undefined
+          ? { emailPassword: data.emailPassword }
+          : {}),
+        ...(data.countryId !== undefined ? { countryId: data.countryId } : {}),
+        ...(data.passportNumber !== undefined
+          ? { passportNumber: data.passportNumber }
+          : {}),
         ...(data.passportExpiryDate
           ? { passportExpiryDate: new Date(data.passportExpiryDate) }
           : {}),
+        ...(data.notes !== undefined ? { notes: data.notes ?? null } : {}),
       },
       include: {
+        country: { select: { id: true, name: true } },
         attestationFiles: { orderBy: { uploadedAt: "desc" } },
         auditLogs: { orderBy: { changedAt: "desc" }, take: 100 },
       },
@@ -219,21 +324,32 @@ export async function PATCH(req: Request, { params }: Params) {
     const masterFields = [
       "name",
       "mobile",
-      "country",
-      "fatherName",
-      "motherName",
+      "email",
+      "emailPassword",
       "passportNumber",
       "passportExpiryDate",
       "notes",
     ] as const;
 
-    const masterChanges = masterFields
+    const masterChanges: Array<{
+      field: string;
+      oldValue: string | null;
+      newValue: string | null;
+    }> = masterFields
       .filter((f) => data[f as keyof typeof data] !== undefined)
       .map((f) => ({
         field: f,
         oldValue: formatAuditValue(existing[f as keyof typeof existing]),
         newValue: formatAuditValue(updated[f as keyof typeof updated]),
       }));
+
+    if (data.countryId !== undefined) {
+      masterChanges.push({
+        field: "country",
+        oldValue: existing.country.name,
+        newValue: updated.country.name,
+      });
+    }
 
     await logAuditChanges(params.id, user.email, masterChanges);
 

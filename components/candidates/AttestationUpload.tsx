@@ -30,6 +30,7 @@ type Props = {
   candidateId: string;
   attestationStatus: string;
   pccCompleted: boolean;
+  hasApplicationDetails: boolean;
   files: AttestationFileRow[];
   readOnly?: boolean;
   showUploadForm?: boolean;
@@ -39,22 +40,18 @@ export function AttestationUpload({
   candidateId,
   attestationStatus,
   pccCompleted,
+  hasApplicationDetails,
   files,
   readOnly,
   showUploadForm = false,
 }: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
-  const [form, setForm] = useState({
-    pccApprovedDate: new Date().toISOString().split("T")[0],
-    approveDate: new Date().toISOString().split("T")[0],
-    referenceNumber: "",
-    dispatchNumber: "",
-  });
   const queryClient = useQueryClient();
   const canUpload =
     (attestationStatus === "COMPLETED" || showUploadForm) &&
     pccCompleted &&
+    hasApplicationDetails &&
     !readOnly;
 
   async function handleUpload(e: React.FormEvent) {
@@ -68,49 +65,38 @@ export function AttestationUpload({
       toast({ title: "Only PDF files allowed", variant: "destructive" });
       return;
     }
-    if (
-      !form.pccApprovedDate ||
-      !form.approveDate ||
-      !form.referenceNumber.trim() ||
-      !form.dispatchNumber.trim()
-    ) {
-      toast({
-        title: "Missing required fields",
-        description:
-          "PCC approved date, approve date, reference number, and dispatch number are required.",
-        variant: "destructive",
-      });
-      return;
-    }
 
     setUploading(true);
     const formData = new FormData();
     formData.append("file", file);
-    formData.append("pccApprovedDate", form.pccApprovedDate);
-    formData.append("approveDate", form.approveDate);
-    formData.append("referenceNumber", form.referenceNumber.trim());
-    formData.append("dispatchNumber", form.dispatchNumber.trim());
 
     try {
       const res = await fetch(`/api/candidates/${candidateId}/attestation`, {
         method: "POST",
         body: formData,
       });
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        const err = await res.json();
         const message =
-          typeof err.error === "string"
-            ? err.error
-            : err.error?.formErrors?.[0] ?? "Upload failed";
+          typeof data.error === "string"
+            ? data.error
+            : data.error?.formErrors?.[0] ?? "Upload failed";
         throw new Error(message);
       }
-      toast({ title: "Attestation document uploaded" });
-      setForm({
-        pccApprovedDate: new Date().toISOString().split("T")[0],
-        approveDate: new Date().toISOString().split("T")[0],
-        referenceNumber: "",
-        dispatchNumber: "",
-      });
+      if (data.emailSent) {
+        toast({
+          title: "Attestation report uploaded",
+          description: "PDF sent to candidate email.",
+        });
+      } else if (data.emailError) {
+        toast({
+          title: "Report uploaded — email not sent",
+          description: data.emailError,
+          variant: "destructive",
+        });
+      } else {
+        toast({ title: "Attestation document uploaded" });
+      }
       if (inputRef.current) inputRef.current.value = "";
       queryClient.invalidateQueries({ queryKey: ["candidate", candidateId] });
       queryClient.invalidateQueries({ queryKey: ["dashboard"] });
@@ -143,85 +129,42 @@ export function AttestationUpload({
       <div className="rounded-lg border border-emerald-200 bg-emerald-50/40 p-4 space-y-4">
         <div>
           <p className="text-sm font-medium text-emerald-900">
-            Upload attestation report (PCC approval details)
+            Upload attestation report (PDF)
           </p>
           <p className="text-xs text-muted-foreground mt-1">
-            Each uploaded PDF must include PCC approved date, approve date,
-            reference number, and dispatch number. The report is valid for{" "}
-            {ATTESTATION_VALIDITY_DAYS} days from the PCC approved date.
+            When status is Completed, upload the final PDF. It will be emailed to
+            the candidate automatically. Report validity is{" "}
+            {ATTESTATION_VALIDITY_DAYS} days from the PCC approved date saved at
+            Applied.
           </p>
         </div>
 
         {canUpload ? (
           <form onSubmit={handleUpload} className="space-y-4">
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-2">
-                <Label htmlFor="upload-pcc-approved">PCC approved date</Label>
-                <Input
-                  id="upload-pcc-approved"
-                  type="date"
-                  value={form.pccApprovedDate}
-                  onChange={(e) =>
-                    setForm((f) => ({ ...f, pccApprovedDate: e.target.value }))
-                  }
-                  required
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="upload-approve-date">Approve date</Label>
-                <Input
-                  id="upload-approve-date"
-                  type="date"
-                  value={form.approveDate}
-                  onChange={(e) =>
-                    setForm((f) => ({ ...f, approveDate: e.target.value }))
-                  }
-                  required
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="upload-reference">Reference number</Label>
-                <Input
-                  id="upload-reference"
-                  value={form.referenceNumber}
-                  onChange={(e) =>
-                    setForm((f) => ({ ...f, referenceNumber: e.target.value }))
-                  }
-                  required
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="upload-dispatch">Dispatch number</Label>
-                <Input
-                  id="upload-dispatch"
-                  value={form.dispatchNumber}
-                  onChange={(e) =>
-                    setForm((f) => ({ ...f, dispatchNumber: e.target.value }))
-                  }
-                  required
-                />
-              </div>
-              <div className="space-y-2 sm:col-span-2">
-                <Label htmlFor="upload-file">Attestation report (PDF)</Label>
-                <Input
-                  id="upload-file"
-                  ref={inputRef}
-                  type="file"
-                  accept="application/pdf"
-                  required
-                />
-              </div>
+            <div className="space-y-2">
+              <Label htmlFor="upload-file">Attestation report (PDF)</Label>
+              <Input
+                id="upload-file"
+                ref={inputRef}
+                type="file"
+                accept="application/pdf"
+                required
+              />
             </div>
             <Button type="submit" disabled={uploading}>
               <Upload className="h-4 w-4 mr-2" />
-              {uploading ? "Uploading…" : "Upload attestation document"}
+              {uploading ? "Uploading…" : "Upload and email report"}
             </Button>
           </form>
         ) : (
           <p className="text-xs text-amber-700">
             {!pccCompleted
               ? "Complete PCC status first."
-              : "Set attestation status to Completed to upload documents."}
+              : !hasApplicationDetails
+                ? "Save Applied details (reference and dispatch numbers) first."
+                : attestationStatus !== "COMPLETED" && !showUploadForm
+                  ? "Set attestation status to Completed to upload the PDF."
+                  : "Upload is not available."}
           </p>
         )}
       </div>
@@ -350,8 +293,7 @@ function Detail({
   value: string | null;
   isDate?: boolean;
 }) {
-  const display =
-    !value ? "—" : isDate ? formatDate(value) : value;
+  const display = !value ? "—" : isDate ? formatDate(value) : value;
   return (
     <div>
       <p className="text-xs text-muted-foreground">{label}</p>

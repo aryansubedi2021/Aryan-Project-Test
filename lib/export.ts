@@ -1,8 +1,9 @@
 import * as XLSX from "xlsx";
-import type { Candidate } from "@prisma/client";
+import type { Candidate, Country } from "@prisma/client";
 import { getAttestationExpiryDate } from "@/lib/attestation";
 
 export type ExportCandidate = Candidate & {
+  country: Pick<Country, "name">;
   expenses: number;
 };
 
@@ -10,9 +11,9 @@ export function buildCandidatesExcel(candidates: ExportCandidate[]): Buffer {
   const rows = candidates.map((c) => ({
     Name: c.name,
     Mobile: c.mobile,
-    Country: c.country,
-    "Father Name": c.fatherName,
-    "Mother Name": c.motherName,
+    Email: c.email,
+    "Email Password": c.emailPassword,
+    Country: c.country.name,
     "Passport Number": c.passportNumber,
     "Passport Expiry": c.passportExpiryDate.toISOString().split("T")[0],
     "Aryan Status": c.aryanStatus,

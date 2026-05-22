@@ -36,9 +36,11 @@ type CandidateRow = {
   attestationStatus: string;
 };
 
+type CountryOption = { id: string; name: string };
+
 type CandidatesResponse = {
   candidates: CandidateRow[];
-  countries: string[];
+  countries: CountryOption[];
 };
 
 export default function CandidatesPage() {
@@ -95,7 +97,7 @@ export default function CandidatesPage() {
   });
 
   const candidates: CandidateRow[] = data?.candidates ?? [];
-  const countries: string[] = data?.countries ?? [];
+  const countries: CountryOption[] = data?.countries ?? [];
   const activeFilterCount = [
     filters.search,
     filters.country,
@@ -184,7 +186,7 @@ export default function CandidatesPage() {
           <div className="relative lg:col-span-2">
             <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
             <Input
-              placeholder="Search name, mobile, passport..."
+              placeholder="Search name, mobile, email, passport..."
               value={filters.search}
               onChange={(e) => setFilters({ search: e.target.value })}
               className="pl-9"
@@ -194,7 +196,7 @@ export default function CandidatesPage() {
             value={filters.country}
             onChange={(v) => setFilters({ country: v })}
             placeholder="Country"
-            options={countries.map((c) => ({ value: c, label: c }))}
+            options={countries.map((c) => ({ value: c.id, label: c.name }))}
           />
           <FilterSelect
             value={filters.aryanStatus}
@@ -222,6 +224,7 @@ export default function CandidatesPage() {
             placeholder="Attestation"
             options={[
               { value: "COMPLETED", label: "Completed" },
+              { value: "APPLIED", label: "Applied" },
               { value: "PENDING", label: "Pending" },
               { value: "NOT_REQUIRED", label: "Not Required" },
             ]}

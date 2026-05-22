@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/select";
 import { CandidateForm } from "@/components/candidates/CandidateForm";
 import { PccStatusField } from "@/components/candidates/PccStatusField";
+import { AttestationApplyForm } from "@/components/candidates/AttestationApplyForm";
 import { AttestationUpload } from "@/components/candidates/AttestationUpload";
 import { AuditLogPanel } from "@/components/candidates/AuditLogPanel";
 import {
@@ -33,17 +34,21 @@ import type { AttestationFileRow } from "@/types/attestation";
 type CandidateDetail = {
   name: string;
   mobile: string;
-  country: string;
-  fatherName: string;
-  motherName: string;
+  email: string;
+  emailPassword: string;
+  countryId: string;
+  country: { id: string; name: string };
   passportNumber: string;
   passportExpiryDate: string;
   notes: string | null;
   aryanStatus: string;
   pccStatus: "COMPLETED" | "PENDING" | "HOLD" | "INCOMPLETE_DOCUMENT";
   pccReason: string | null;
-  pccApprovedDate: string | null;
   attestationStatus: string;
+  pccApprovedDate: string | null;
+  attestationApproveDate: string | null;
+  pccReferenceNumber: string | null;
+  pccDispatchNumber: string | null;
   attestationFiles: AttestationFileRow[];
   auditLogs: Array<{
     id: string;
@@ -71,10 +76,15 @@ export function CandidateDetailClient({ id }: { id: string }) {
     },
   });
 
+  const [pendingAttestationApplied, setPendingAttestationApplied] =
+    useState(false);
   const [pendingAttestationComplete, setPendingAttestationComplete] =
     useState(false);
 
   useEffect(() => {
+    if (candidate?.attestationStatus === "APPLIED") {
+      setPendingAttestationApplied(false);
+    }
     if (candidate?.attestationStatus === "COMPLETED") {
       setPendingAttestationComplete(false);
     }
@@ -120,9 +130,18 @@ export function CandidateDetailClient({ id }: { id: string }) {
   if (!candidate) return <p>Candidate not found</p>;
 
   const pccCompleted = candidate.pccStatus === "COMPLETED";
+  const attestationApplied = candidate.attestationStatus === "APPLIED";
   const attestationCompleted = candidate.attestationStatus === "COMPLETED";
+  const hasApplicationDetails = Boolean(
+    candidate.pccReferenceNumber?.trim() &&
+      candidate.pccDispatchNumber?.trim() &&
+      candidate.pccApprovedDate
+  );
   const showAttestationSection =
-    attestationCompleted || pendingAttestationComplete;
+    attestationApplied ||
+    attestationCompleted ||
+    pendingAttestationApplied ||
+    pendingAttestationComplete;
   const latestFile = candidate.attestationFiles?.[0];
   const attestationValidity = getAttestationValidity(
     latestFile?.pccApprovedDate ?? candidate.pccApprovedDate
@@ -139,12 +158,29 @@ export function CandidateDetailClient({ id }: { id: string }) {
       return;
     }
 
+    if (value === "APPLIED") {
+      setPendingAttestationApplied(true);
+      setPendingAttestationComplete(false);
+      return;
+    }
+
     if (value === "COMPLETED") {
+      if (!hasApplicationDetails && !attestationApplied) {
+        toast({
+          title: "Complete Applied first",
+          description:
+            "Save reference and dispatch numbers under Applied before marking Completed.",
+          variant: "destructive",
+        });
+        return;
+      }
+      setPendingAttestationApplied(false);
       setPendingAttestationComplete(true);
       statusMutation.mutate({ attestationStatus: value });
       return;
     }
 
+    setPendingAttestationApplied(false);
     setPendingAttestationComplete(false);
     statusMutation.mutate({ attestationStatus: value });
   }
@@ -190,9 +226,9 @@ export function CandidateDetailClient({ id }: { id: string }) {
           defaultValues={{
             name: candidate.name,
             mobile: candidate.mobile,
-            country: candidate.country,
-            fatherName: candidate.fatherName,
-            motherName: candidate.motherName,
+            email: candidate.email,
+            emailPassword: candidate.emailPassword,
+            countryId: candidate.countryId,
             passportNumber: candidate.passportNumber,
             passportExpiryDate: candidate.passportExpiryDate.split("T")[0],
             notes: candidate.notes ?? "",
@@ -254,10 +290,13 @@ export function CandidateDetailClient({ id }: { id: string }) {
             <Label>Attestation status</Label>
             <Select
               value={
-                pendingAttestationComplete &&
-                candidate.attestationStatus !== "COMPLETED"
-                  ? "COMPLETED"
-                  : candidate.attestationStatus
+                pendingAttestationApplied &&
+                candidate.attestationStatus !== "APPLIED"
+                  ? "APPLIED"
+                  : pendingAttestationComplete &&
+                      candidate.attestationStatus !== "COMPLETED"
+                    ? "COMPLETED"
+                    : candidate.attestationStatus
               }
               onValueChange={handleAttestationChange}
               disabled={readOnly || !pccCompleted}
@@ -268,6 +307,7 @@ export function CandidateDetailClient({ id }: { id: string }) {
               <SelectContent>
                 <SelectItem value="PENDING">Pending</SelectItem>
                 <SelectItem value="NOT_REQUIRED">Not Required</SelectItem>
+                <SelectItem value="APPLIED">Applied</SelectItem>
                 <SelectItem value="COMPLETED">Completed</SelectItem>
               </SelectContent>
             </Select>
@@ -285,14 +325,37 @@ export function CandidateDetailClient({ id }: { id: string }) {
           <div>
             <h2 className="font-semibold">Attestation documents</h2>
             <p className="text-sm text-muted-foreground mt-1">
-              Upload attestation reports with PCC approval details. Each file
-              stores the approved date, reference, and dispatch numbers.
+              Step 1: Applied — enter reference and dispatch numbers. Step 2:
+              Completed — upload the PDF; it is emailed to the candidate.
             </p>
           </div>
+
+          {(attestationApplied || pendingAttestationApplied) && (
+            <AttestationApplyForm
+              candidateId={id}
+              disabled={readOnly}
+              initial={{
+                pccApprovedDate: candidate.pccApprovedDate,
+                approveDate: candidate.attestationApproveDate,
+                referenceNumber: candidate.pccReferenceNumber,
+                dispatchNumber: candidate.pccDispatchNumber,
+              }}
+              onApplied={() => setPendingAttestationApplied(false)}
+            />
+          )}
+
+          {hasApplicationDetails && attestationApplied && !attestationCompleted && (
+            <div className="rounded-md border bg-slate-50 px-4 py-3 text-sm text-slate-700">
+              Application saved. Set status to <strong>Completed</strong> and
+              upload the PDF report below.
+            </div>
+          )}
+
           <AttestationUpload
             candidateId={id}
             attestationStatus={candidate.attestationStatus}
             pccCompleted={pccCompleted}
+            hasApplicationDetails={hasApplicationDetails}
             files={candidate.attestationFiles ?? []}
             readOnly={readOnly}
             showUploadForm={pendingAttestationComplete}

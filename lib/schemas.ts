@@ -12,12 +12,16 @@ export const loginSchema = z.object({
 export const candidateSchema = z.object({
   name: z.string().min(1, "Name is required"),
   mobile: numericString.min(10, "Mobile must be at least 10 digits"),
-  country: z.string().min(1, "Country is required"),
-  fatherName: z.string().min(1, "Father name is required"),
-  motherName: z.string().min(1, "Mother name is required"),
+  email: z.string().email("Valid email is required"),
+  emailPassword: z.string().min(1, "Email password is required"),
+  countryId: z.string().min(1, "Country is required"),
   passportNumber: z.string().min(1, "Passport number is required"),
   passportExpiryDate: z.string().min(1),
   notes: z.string().optional().nullable(),
+});
+
+export const countrySchema = z.object({
+  name: z.string().min(1, "Country name is required").max(100),
 });
 
 export const statusUpdateSchema = z.object({
@@ -27,22 +31,33 @@ export const statusUpdateSchema = z.object({
     .optional(),
   pccReason: z.string().optional().nullable(),
   attestationStatus: z
-    .enum(["PENDING", "NOT_REQUIRED", "COMPLETED"])
+    .enum(["PENDING", "NOT_REQUIRED", "APPLIED", "COMPLETED"])
     .optional(),
+  pccApprovedDate: z.string().optional(),
+  approveDate: z.string().optional(),
+  referenceNumber: z.string().optional(),
+  dispatchNumber: z.string().optional(),
 });
 
-export const attestationUploadSchema = z.object({
+export const attestationApplySchema = z.object({
   pccApprovedDate: z.string().min(1, "PCC approved date is required"),
   approveDate: z.string().min(1, "Approve date is required"),
   referenceNumber: z.string().min(1, "Reference number is required"),
   dispatchNumber: z.string().min(1, "Dispatch number is required"),
 });
 
+export const attestationUploadSchema = z.object({
+  pccApprovedDate: z.string().optional(),
+  approveDate: z.string().optional(),
+  referenceNumber: z.string().optional(),
+  dispatchNumber: z.string().optional(),
+});
+
 export const bulkStatusSchema = z.object({
   candidateIds: z.array(z.string()).min(1),
   aryanStatus: z.enum(["COMPLETED", "PENDING"]).optional(),
   attestationStatus: z
-    .enum(["PENDING", "NOT_REQUIRED", "COMPLETED"])
+    .enum(["PENDING", "NOT_REQUIRED", "APPLIED", "COMPLETED"])
     .optional(),
 });
 
@@ -60,6 +75,8 @@ export const userSchema = z.object({
 });
 
 export type CandidateInput = z.infer<typeof candidateSchema>;
+export type CountryInput = z.infer<typeof countrySchema>;
 export type StatusUpdateInput = z.infer<typeof statusUpdateSchema>;
+export type AttestationApplyInput = z.infer<typeof attestationApplySchema>;
 export type AttestationUploadInput = z.infer<typeof attestationUploadSchema>;
 export type ReceivedMoneyInput = z.infer<typeof receivedMoneySchema>;

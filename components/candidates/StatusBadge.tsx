@@ -12,8 +12,12 @@ const pccVariant: Record<string, "success" | "warning" | "danger" | "secondary">
   INCOMPLETE_DOCUMENT: "danger",
 };
 
-const attestationVariant: Record<string, "success" | "warning" | "secondary"> = {
+const attestationVariant: Record<
+  string,
+  "success" | "warning" | "secondary" | "default"
+> = {
   COMPLETED: "success",
+  APPLIED: "default",
   PENDING: "warning",
   NOT_REQUIRED: "secondary",
 };

@@ -39,60 +39,7 @@ async function main() {
     },
   });
 
-  const samples = [
-    {
-      name: "Rajesh Kumar",
-      mobile: "9876543210",
-      country: "UAE",
-      fatherName: "Suresh Kumar",
-      motherName: "Lata Kumar",
-      passportNumber: "P1234567",
-      passportExpiryDate: new Date("2026-06-15"),
-      notes: "Priority processing",
-      aryanStatus: "COMPLETED" as const,
-      pccStatus: "COMPLETED" as const,
-      pccApprovedDate: new Date("2024-01-15"),
-      pccReferenceNumber: "PCC-2024-001",
-      pccDispatchNumber: "DSP-8891",
-      attestationStatus: "COMPLETED" as const,
-    },
-    {
-      name: "Amit Sharma",
-      mobile: "9123456780",
-      country: "Saudi Arabia",
-      fatherName: "Ramesh Sharma",
-      motherName: "Sunita Sharma",
-      passportNumber: "P7654321",
-      passportExpiryDate: new Date("2025-07-20"),
-      aryanStatus: "PENDING" as const,
-      pccStatus: "HOLD" as const,
-      pccReason: "Police verification delay",
-      attestationStatus: "PENDING" as const,
-    },
-    {
-      name: "Priya Nair",
-      mobile: "9988776655",
-      country: "Qatar",
-      fatherName: "Gopal Nair",
-      motherName: "Meera Nair",
-      passportNumber: "P9988776",
-      passportExpiryDate: new Date("2025-04-10"),
-      aryanStatus: "COMPLETED" as const,
-      pccStatus: "INCOMPLETE_DOCUMENT" as const,
-      pccReason: "Document pending from client",
-      attestationStatus: "NOT_REQUIRED" as const,
-    },
-  ];
-
-  for (const data of samples) {
-    await prisma.candidate.upsert({
-      where: { passportNumber: data.passportNumber },
-      update: data,
-      create: data,
-    });
-  }
-
-  console.log("Seed completed.");
+  console.log("Seed completed (users only — no sample candidates).");
 }
 
 main()

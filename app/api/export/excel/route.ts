@@ -10,6 +10,7 @@ export async function GET() {
 
   const candidates = await prisma.candidate.findMany({
     orderBy: { name: "asc" },
+    include: { country: { select: { name: true } } },
   });
 
   const exportData = candidates.map((c) => ({

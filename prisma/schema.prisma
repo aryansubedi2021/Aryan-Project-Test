@@ -28,6 +28,7 @@ enum PccStatus {
 enum AttestationStatus {
   PENDING
   NOT_REQUIRED
+  APPLIED
   COMPLETED
 }
 
@@ -41,23 +42,32 @@ model User {
   updatedAt     DateTime  @updatedAt
 }
 
+model Country {
+  id         String      @id @default(cuid())
+  name       String      @unique
+  candidates Candidate[]
+  createdAt  DateTime    @default(now())
+}
+
 model Candidate {
   id                 String            @id @default(cuid())
   name               String
   mobile             String
-  country            String
-  fatherName         String
-  motherName         String
+  email              String
+  emailPassword      String
+  countryId          String
+  country            Country           @relation(fields: [countryId], references: [id])
   passportNumber     String            @unique
   passportExpiryDate DateTime
   notes              String?
   aryanStatus        AryanStatus       @default(PENDING)
   pccStatus          PccStatus         @default(PENDING)
   pccReason          String?
-  pccApprovedDate    DateTime?
-  pccReferenceNumber String?
-  pccDispatchNumber  String?
-  attestationStatus  AttestationStatus @default(PENDING)
+  pccApprovedDate        DateTime?
+  attestationApproveDate DateTime?
+  pccReferenceNumber     String?
+  pccDispatchNumber      String?
+  attestationStatus      AttestationStatus @default(PENDING)
   attestationFiles   AttestationFile[]
   auditLogs          AuditLog[]
   createdAt          DateTime          @default(now())
@@ -66,6 +76,7 @@ model Candidate {
   @@index([passportExpiryDate])
   @@index([aryanStatus])
   @@index([attestationStatus])
+  @@index([countryId])
 }
 
 model AttestationFile {

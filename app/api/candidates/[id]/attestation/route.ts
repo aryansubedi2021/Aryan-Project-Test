@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { requireAuth, unauthorized } from "@/lib/auth-helpers";
-import { attestationUploadSchema } from "@/lib/schemas";
 import { syncCandidateFromLatestAttestationFile } from "@/lib/attestation-sync";
+import { sendAttestationReportEmail } from "@/lib/email";
 import { saveLocalFile, deleteLocalFile } from "@/lib/storage";
 
 type Params = { params: { id: string } };
@@ -20,32 +20,35 @@ export async function POST(req: Request, { params }: Params) {
   }
   if (candidate.attestationStatus !== "COMPLETED") {
     return NextResponse.json(
-      { error: "Attestation must be Completed to upload documents" },
+      { error: "Attestation must be Completed to upload the PDF report" },
       { status: 400 }
     );
   }
   if (candidate.pccStatus !== "COMPLETED") {
     return NextResponse.json(
-      { error: "PCC must be completed before uploading attestation documents" },
+      { error: "PCC must be completed before uploading attestation documents",
+      },
+      { status: 400 }
+    );
+  }
+
+  if (
+    !candidate.pccApprovedDate ||
+    !candidate.attestationApproveDate ||
+    !candidate.pccReferenceNumber?.trim() ||
+    !candidate.pccDispatchNumber?.trim()
+  ) {
+    return NextResponse.json(
+      {
+        error:
+          "Save Applied details (dates, reference, and dispatch numbers) before uploading",
+      },
       { status: 400 }
     );
   }
 
   const formData = await req.formData();
   const file = formData.get("file") as File | null;
-  const metadata = attestationUploadSchema.safeParse({
-    pccApprovedDate: formData.get("pccApprovedDate"),
-    approveDate: formData.get("approveDate"),
-    referenceNumber: formData.get("referenceNumber"),
-    dispatchNumber: formData.get("dispatchNumber"),
-  });
-
-  if (!metadata.success) {
-    return NextResponse.json(
-      { error: metadata.error.flatten() },
-      { status: 400 }
-    );
-  }
 
   if (!file || file.type !== "application/pdf") {
     return NextResponse.json(
@@ -53,9 +56,6 @@ export async function POST(req: Request, { params }: Params) {
       { status: 400 }
     );
   }
-
-  const { pccApprovedDate, approveDate, referenceNumber, dispatchNumber } =
-    metadata.data;
 
   const buffer = Buffer.from(await file.arrayBuffer());
   const filepath = await saveLocalFile(params.id, file.name, buffer);
@@ -66,16 +66,33 @@ export async function POST(req: Request, { params }: Params) {
       filename: file.name,
       filepath,
       uploadedBy: user.email,
-      pccApprovedDate: new Date(pccApprovedDate),
-      approveDate: new Date(approveDate),
-      referenceNumber: referenceNumber.trim(),
-      dispatchNumber: dispatchNumber.trim(),
+      pccApprovedDate: candidate.pccApprovedDate,
+      approveDate: candidate.attestationApproveDate,
+      referenceNumber: candidate.pccReferenceNumber.trim(),
+      dispatchNumber: candidate.pccDispatchNumber.trim(),
     },
   });
 
   await syncCandidateFromLatestAttestationFile(params.id);
 
-  return NextResponse.json(record, { status: 201 });
+  const emailResult = await sendAttestationReportEmail({
+    to: candidate.email,
+    candidateName: candidate.name,
+    passportNumber: candidate.passportNumber,
+    referenceNumber: candidate.pccReferenceNumber.trim(),
+    dispatchNumber: candidate.pccDispatchNumber.trim(),
+    filepath: record.filepath,
+    filename: record.filename,
+  });
+
+  return NextResponse.json(
+    {
+      ...record,
+      emailSent: emailResult.sent,
+      emailError: emailResult.sent ? undefined : emailResult.error,
+    },
+    { status: 201 }
+  );
 }
 
 export async function DELETE(req: Request, { params }: Params) {

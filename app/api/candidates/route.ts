@@ -10,14 +10,14 @@ export async function GET(req: Request) {
 
   const { searchParams } = new URL(req.url);
   const search = searchParams.get("search") ?? "";
-  const country = searchParams.get("country");
+  const countryId = searchParams.get("country");
   const aryanStatus = searchParams.get("aryanStatus");
   const pccStatus = searchParams.get("pccStatus");
   const attestationStatus = searchParams.get("attestationStatus");
 
   const where: Prisma.CandidateWhereInput = {};
 
-  if (country) where.country = country;
+  if (countryId) where.countryId = countryId;
   if (aryanStatus) where.aryanStatus = aryanStatus as "COMPLETED" | "PENDING";
   if (pccStatus)
     where.pccStatus = pccStatus as
@@ -35,6 +35,7 @@ export async function GET(req: Request) {
     where.OR = [
       { name: { contains: search, mode: "insensitive" } },
       { mobile: { contains: search } },
+      { email: { contains: search, mode: "insensitive" } },
       { passportNumber: { contains: search, mode: "insensitive" } },
     ];
   }
@@ -48,23 +49,34 @@ export async function GET(req: Request) {
         name: true,
         mobile: true,
         passportNumber: true,
-        country: true,
+        countryId: true,
+        country: { select: { name: true } },
         aryanStatus: true,
         pccStatus: true,
         attestationStatus: true,
         updatedAt: true,
       },
     }),
-    prisma.candidate.findMany({
-      select: { country: true },
-      distinct: ["country"],
-      orderBy: { country: "asc" },
+    prisma.country.findMany({
+      orderBy: { name: "asc" },
+      select: { id: true, name: true },
     }),
   ]);
 
   return NextResponse.json({
-    candidates,
-    countries: countries.map((c) => c.country),
+    candidates: candidates.map((c) => ({
+      id: c.id,
+      name: c.name,
+      mobile: c.mobile,
+      passportNumber: c.passportNumber,
+      countryId: c.countryId,
+      country: c.country.name,
+      aryanStatus: c.aryanStatus,
+      pccStatus: c.pccStatus,
+      attestationStatus: c.attestationStatus,
+      updatedAt: c.updatedAt,
+    })),
+    countries,
   });
 }
 
@@ -83,13 +95,26 @@ export async function POST(req: Request) {
   }
 
   const data = parsed.data;
+  const country = await prisma.country.findUnique({
+    where: { id: data.countryId },
+  });
+  if (!country) {
+    return NextResponse.json({ error: "Invalid country" }, { status: 400 });
+  }
+
   try {
     const candidate = await prisma.candidate.create({
       data: {
-        ...data,
+        name: data.name,
+        mobile: data.mobile,
+        email: data.email,
+        emailPassword: data.emailPassword,
+        countryId: data.countryId,
+        passportNumber: data.passportNumber,
         passportExpiryDate: new Date(data.passportExpiryDate),
         notes: data.notes ?? null,
       },
+      include: { country: { select: { id: true, name: true } } },
     });
     return NextResponse.json(candidate, { status: 201 });
   } catch (e: unknown) {

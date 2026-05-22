@@ -1,12 +1,13 @@
 "use client";
 
-import { useForm } from "react-hook-form";
+import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { candidateSchema, type CandidateInput } from "@/lib/schemas";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
+import { CountryCombobox } from "@/components/candidates/CountryCombobox";
 
 type Props = {
   defaultValues?: Partial<CandidateInput>;
@@ -23,6 +24,7 @@ export function CandidateForm({
 }: Props) {
   const {
     register,
+    control,
     handleSubmit,
     formState: { errors, isSubmitting },
   } = useForm<CandidateInput>({
@@ -30,9 +32,9 @@ export function CandidateForm({
     defaultValues: {
       name: "",
       mobile: "",
-      country: "",
-      fatherName: "",
-      motherName: "",
+      email: "",
+      emailPassword: "",
+      countryId: "",
       passportNumber: "",
       passportExpiryDate: "",
       notes: "",
@@ -49,17 +51,32 @@ export function CandidateForm({
         <Field label="Mobile" error={errors.mobile?.message}>
           <Input type="number" {...register("mobile")} disabled={disabled} />
         </Field>
-        <Field label="Country" error={errors.country?.message}>
-          <Input {...register("country")} disabled={disabled} />
+        <Field label="Email" error={errors.email?.message}>
+          <Input type="email" {...register("email")} disabled={disabled} />
+        </Field>
+        <Field label="Email password" error={errors.emailPassword?.message}>
+          <Input
+            type="text"
+            {...register("emailPassword")}
+            disabled={disabled}
+            autoComplete="off"
+          />
+        </Field>
+        <Field label="Country" error={errors.countryId?.message}>
+          <Controller
+            name="countryId"
+            control={control}
+            render={({ field }) => (
+              <CountryCombobox
+                value={field.value}
+                onChange={field.onChange}
+                disabled={disabled}
+              />
+            )}
+          />
         </Field>
         <Field label="Passport number" error={errors.passportNumber?.message}>
           <Input {...register("passportNumber")} disabled={disabled} />
-        </Field>
-        <Field label="Father name" error={errors.fatherName?.message}>
-          <Input {...register("fatherName")} disabled={disabled} />
-        </Field>
-        <Field label="Mother name" error={errors.motherName?.message}>
-          <Input {...register("motherName")} disabled={disabled} />
         </Field>
         <Field
           label="Passport expiry"
