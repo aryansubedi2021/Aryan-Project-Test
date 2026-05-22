@@ -7,7 +7,7 @@ const inter = Inter({ subsets: ["latin"] });
 
 export const metadata: Metadata = {
   title: "Aryan Tracker",
-  description: "Candidate tracking and expense management",
+  description: "Candidate tracking and finance management",
 };
 
 export default function RootLayout({

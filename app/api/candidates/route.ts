@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { requireAuth, canWrite, forbidden } from "@/lib/auth-helpers";
 import { candidateSchema } from "@/lib/schemas";
-import { getCandidateExpenseTotal } from "@/lib/expenses";
 import type { Prisma } from "@prisma/client";
 
 export async function GET(req: Request) {
@@ -40,27 +39,31 @@ export async function GET(req: Request) {
     ];
   }
 
-  const candidates = await prisma.candidate.findMany({
-    where,
-    include: { expenses: true },
-    orderBy: { updatedAt: "desc" },
-  });
-
-  const withTotals = await Promise.all(
-    candidates.map(async (c) => ({
-      ...c,
-      expenseTotal: await getCandidateExpenseTotal(c),
-    }))
-  );
-
-  const countries = await prisma.candidate.findMany({
-    select: { country: true },
-    distinct: ["country"],
-    orderBy: { country: "asc" },
-  });
+  const [candidates, countries] = await Promise.all([
+    prisma.candidate.findMany({
+      where,
+      orderBy: { updatedAt: "desc" },
+      select: {
+        id: true,
+        name: true,
+        mobile: true,
+        passportNumber: true,
+        country: true,
+        aryanStatus: true,
+        pccStatus: true,
+        attestationStatus: true,
+        updatedAt: true,
+      },
+    }),
+    prisma.candidate.findMany({
+      select: { country: true },
+      distinct: ["country"],
+      orderBy: { country: "asc" },
+    }),
+  ]);
 
   return NextResponse.json({
-    candidates: withTotals,
+    candidates,
     countries: countries.map((c) => c.country),
   });
 }

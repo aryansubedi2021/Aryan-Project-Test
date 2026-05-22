@@ -16,8 +16,6 @@ type PccStatus = "COMPLETED" | "PENDING" | "HOLD" | "INCOMPLETE_DOCUMENT";
 type Props = {
   pccStatus: PccStatus;
   pccReason: string | null;
-  pccReferenceNumber: string | null;
-  pccDispatchNumber: string | null;
   onChange: (field: string, value: string) => void;
   disabled?: boolean;
 };
@@ -25,17 +23,17 @@ type Props = {
 export function PccStatusField({
   pccStatus,
   pccReason,
-  pccReferenceNumber,
-  pccDispatchNumber,
   onChange,
   disabled,
 }: Props) {
   const showReason =
     pccStatus === "HOLD" || pccStatus === "INCOMPLETE_DOCUMENT";
-  const refsEnabled = pccStatus === "COMPLETED";
 
   return (
-    <div className="space-y-4 rounded-lg border p-4">
+    <div className="space-y-4 rounded-lg border bg-slate-50/50 p-4">
+      <p className="text-xs font-semibold uppercase text-muted-foreground">
+        2. PCC status
+      </p>
       <div className="space-y-2">
         <Label>PCC status</Label>
         <Select
@@ -103,27 +101,6 @@ export function PccStatusField({
           )}
         </div>
       )}
-
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div className="space-y-2">
-          <Label>Reference number</Label>
-          <Input
-            value={pccReferenceNumber ?? ""}
-            onChange={(e) => onChange("pccReferenceNumber", e.target.value)}
-            disabled={disabled || !refsEnabled}
-            className={!refsEnabled ? "opacity-50" : undefined}
-          />
-        </div>
-        <div className="space-y-2">
-          <Label>Dispatch number</Label>
-          <Input
-            value={pccDispatchNumber ?? ""}
-            onChange={(e) => onChange("pccDispatchNumber", e.target.value)}
-            disabled={disabled || !refsEnabled}
-            className={!refsEnabled ? "opacity-50" : undefined}
-          />
-        </div>
-      </div>
     </div>
   );
 }

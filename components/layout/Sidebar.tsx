@@ -9,6 +9,7 @@ import {
   Settings,
   FileSpreadsheet,
   LogOut,
+  WalletCards,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -17,6 +18,7 @@ import { ROLE_LABELS } from "@/lib/constants";
 const links = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard },
   { href: "/candidates", label: "Candidates", icon: Users },
+  { href: "/finance", label: "Finance", icon: WalletCards },
   { href: "/reports", label: "Reports", icon: FileSpreadsheet },
   { href: "/settings", label: "Settings", icon: Settings, adminOnly: true },
 ];
@@ -27,11 +29,11 @@ export function Sidebar() {
   const role = session?.user?.role;
 
   return (
-    <aside className="w-64 border-r bg-slate-50 min-h-screen flex flex-col">
+    <aside className="w-64 border-r bg-white min-h-screen flex flex-col">
       <div className="p-6 border-b">
         <h1 className="font-bold text-lg text-slate-900">Aryan Tracker</h1>
         <p className="text-xs text-muted-foreground mt-1">
-          Candidate & Expense Management
+          Candidate operations
         </p>
       </div>
       <nav className="flex-1 p-4 space-y-1">

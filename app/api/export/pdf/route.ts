@@ -12,12 +12,10 @@ export async function GET() {
   if (error) return error;
 
   const candidates = await prisma.candidate.findMany({
-    include: { expenses: true },
     orderBy: { name: "asc" },
   });
 
-  const { totalExpenses, perCandidate } =
-    await getGlobalExpenseTotals(candidates);
+  const { totalExpenses, perCandidate } = getGlobalExpenseTotals(candidates);
   const totalReceived = await getReceivedAmount();
   const balance = totalReceived - totalExpenses;
 

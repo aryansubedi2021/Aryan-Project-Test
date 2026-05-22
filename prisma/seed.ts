@@ -1,6 +1,5 @@
 import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
-import { SETTINGS_KEYS, DEFAULT_FEES } from "../lib/constants";
 
 const prisma = new PrismaClient();
 
@@ -40,19 +39,6 @@ async function main() {
     },
   });
 
-  for (const [key, value] of Object.entries({
-    [SETTINGS_KEYS.RECEIVED_AMOUNT]: DEFAULT_FEES.received_amount,
-    [SETTINGS_KEYS.ARYAN_COMPLETED_FEE]: DEFAULT_FEES.aryan_completed_fee,
-    [SETTINGS_KEYS.ATTESTATION_COMPLETED_FEE]:
-      DEFAULT_FEES.attestation_completed_fee,
-  })) {
-    await prisma.settings.upsert({
-      where: { key },
-      update: { value },
-      create: { key, value },
-    });
-  }
-
   const samples = [
     {
       name: "Rajesh Kumar",
@@ -65,6 +51,7 @@ async function main() {
       notes: "Priority processing",
       aryanStatus: "COMPLETED" as const,
       pccStatus: "COMPLETED" as const,
+      pccApprovedDate: new Date("2024-01-15"),
       pccReferenceNumber: "PCC-2024-001",
       pccDispatchNumber: "DSP-8891",
       attestationStatus: "COMPLETED" as const,
@@ -103,27 +90,6 @@ async function main() {
       update: data,
       create: data,
     });
-  }
-
-  const amit = await prisma.candidate.findUnique({
-    where: { passportNumber: "P7654321" },
-  });
-  if (amit) {
-    const existing = await prisma.expense.findFirst({
-      where: { candidateId: amit.id, particulars: "Courier charges" },
-    });
-    if (!existing) {
-      await prisma.expense.create({
-        data: {
-          candidateId: amit.id,
-          particulars: "Courier charges",
-          rate: 150,
-          quantity: 2,
-          total: 300,
-          expenseDate: new Date(),
-        },
-      });
-    }
   }
 
   console.log("Seed completed.");

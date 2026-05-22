@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSession } from "next-auth/react";
 import Link from "next/link";
@@ -16,7 +17,6 @@ import {
 import { CandidateForm } from "@/components/candidates/CandidateForm";
 import { PccStatusField } from "@/components/candidates/PccStatusField";
 import { AttestationUpload } from "@/components/candidates/AttestationUpload";
-import { ExpenseTable } from "@/components/candidates/ExpenseTable";
 import { AuditLogPanel } from "@/components/candidates/AuditLogPanel";
 import {
   AryanStatusBadge,
@@ -24,8 +24,36 @@ import {
   AttestationStatusBadge,
 } from "@/components/candidates/StatusBadge";
 import { toast } from "@/components/ui/use-toast";
-import { formatCurrency, formatDate } from "@/lib/utils";
+import { formatDate } from "@/lib/utils";
+import { getAttestationValidity } from "@/lib/attestation";
+import { readApiError, readApiJson } from "@/lib/api-response";
 import type { CandidateInput } from "@/lib/schemas";
+import type { AttestationFileRow } from "@/types/attestation";
+
+type CandidateDetail = {
+  name: string;
+  mobile: string;
+  country: string;
+  fatherName: string;
+  motherName: string;
+  passportNumber: string;
+  passportExpiryDate: string;
+  notes: string | null;
+  aryanStatus: string;
+  pccStatus: "COMPLETED" | "PENDING" | "HOLD" | "INCOMPLETE_DOCUMENT";
+  pccReason: string | null;
+  pccApprovedDate: string | null;
+  attestationStatus: string;
+  attestationFiles: AttestationFileRow[];
+  auditLogs: Array<{
+    id: string;
+    field: string;
+    oldValue: string | null;
+    newValue: string | null;
+    changedBy: string;
+    changedAt: string;
+  }>;
+};
 
 export function CandidateDetailClient({ id }: { id: string }) {
   const { data: session } = useSession();
@@ -36,10 +64,21 @@ export function CandidateDetailClient({ id }: { id: string }) {
     queryKey: ["candidate", id],
     queryFn: async () => {
       const res = await fetch(`/api/candidates/${id}`);
-      if (!res.ok) throw new Error("Not found");
-      return res.json();
+      if (!res.ok) {
+        throw new Error(await readApiError(res, "Not found"));
+      }
+      return readApiJson<CandidateDetail>(res);
     },
   });
+
+  const [pendingAttestationComplete, setPendingAttestationComplete] =
+    useState(false);
+
+  useEffect(() => {
+    if (candidate?.attestationStatus === "COMPLETED") {
+      setPendingAttestationComplete(false);
+    }
+  }, [candidate?.attestationStatus]);
 
   const statusMutation = useMutation({
     mutationFn: async (payload: Record<string, string>) => {
@@ -49,10 +88,9 @@ export function CandidateDetailClient({ id }: { id: string }) {
         body: JSON.stringify({ _type: "status", ...payload }),
       });
       if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err.error ?? "Update failed");
+        throw new Error(await readApiError(res, "Update failed"));
       }
-      return res.json();
+      return readApiJson<CandidateDetail>(res);
     },
     onSuccess: () => {
       toast({ title: "Status updated" });
@@ -81,6 +119,36 @@ export function CandidateDetailClient({ id }: { id: string }) {
   if (isLoading) return <p>Loading…</p>;
   if (!candidate) return <p>Candidate not found</p>;
 
+  const pccCompleted = candidate.pccStatus === "COMPLETED";
+  const attestationCompleted = candidate.attestationStatus === "COMPLETED";
+  const showAttestationSection =
+    attestationCompleted || pendingAttestationComplete;
+  const latestFile = candidate.attestationFiles?.[0];
+  const attestationValidity = getAttestationValidity(
+    latestFile?.pccApprovedDate ?? candidate.pccApprovedDate
+  );
+
+  function handleAttestationChange(value: string) {
+    if (!pccCompleted) {
+      toast({
+        title: "Complete PCC first",
+        description:
+          "Attestation status can only be changed after PCC is completed.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    if (value === "COMPLETED") {
+      setPendingAttestationComplete(true);
+      statusMutation.mutate({ attestationStatus: value });
+      return;
+    }
+
+    setPendingAttestationComplete(false);
+    statusMutation.mutate({ attestationStatus: value });
+  }
+
   return (
     <div className="space-y-8 max-w-4xl">
       <div className="flex items-center gap-4">
@@ -96,6 +164,23 @@ export function CandidateDetailClient({ id }: { id: string }) {
             Passport {candidate.passportNumber} · expires{" "}
             {formatDate(candidate.passportExpiryDate)}
           </p>
+          {attestationCompleted && attestationValidity.expiryDate && (
+            <p className="text-sm mt-1">
+              Latest attestation report expires{" "}
+              <span className="font-medium">
+                {formatDate(attestationValidity.expiryDate)}
+              </span>
+              {attestationValidity.daysRemaining !== null && (
+                <>
+                  {" "}
+                  ·{" "}
+                  {attestationValidity.isValid
+                    ? `${attestationValidity.daysRemaining} days left`
+                    : "no longer valid"}
+                </>
+              )}
+            </p>
+          )}
         </div>
       </div>
 
@@ -118,22 +203,29 @@ export function CandidateDetailClient({ id }: { id: string }) {
         />
       </section>
 
-      <section className="rounded-lg border p-4 space-y-4">
-        <h2 className="font-semibold">Statuses</h2>
-        <div className="flex flex-wrap gap-2 mb-4">
+      <section className="rounded-lg border p-4 space-y-6">
+        <div>
+          <h2 className="font-semibold">Statuses</h2>
+          <p className="text-sm text-muted-foreground mt-1">
+            Update in order: Aryan → PCC → Attestation (after PCC is completed).
+          </p>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
           <AryanStatusBadge status={candidate.aryanStatus} />
           <PccStatusBadge status={candidate.pccStatus} />
           <AttestationStatusBadge status={candidate.attestationStatus} />
         </div>
 
-        <div className="grid gap-6 lg:grid-cols-2">
+        <div className="space-y-4 rounded-lg border bg-slate-50/50 p-4">
+          <p className="text-xs font-semibold uppercase text-muted-foreground">
+            1. Aryan status
+          </p>
           <div className="space-y-2">
             <Label>Aryan status</Label>
             <Select
               value={candidate.aryanStatus}
-              onValueChange={(v) =>
-                statusMutation.mutate({ aryanStatus: v })
-              }
+              onValueChange={(v) => statusMutation.mutate({ aryanStatus: v })}
               disabled={readOnly}
             >
               <SelectTrigger>
@@ -145,15 +237,30 @@ export function CandidateDetailClient({ id }: { id: string }) {
               </SelectContent>
             </Select>
           </div>
+        </div>
 
+        <PccStatusField
+          pccStatus={candidate.pccStatus}
+          pccReason={candidate.pccReason}
+          disabled={readOnly}
+          onChange={(field, value) => statusMutation.mutate({ [field]: value })}
+        />
+
+        <div className="space-y-4 rounded-lg border bg-slate-50/50 p-4">
+          <p className="text-xs font-semibold uppercase text-muted-foreground">
+            3. Attestation status
+          </p>
           <div className="space-y-2">
             <Label>Attestation status</Label>
             <Select
-              value={candidate.attestationStatus}
-              onValueChange={(v) =>
-                statusMutation.mutate({ attestationStatus: v })
+              value={
+                pendingAttestationComplete &&
+                candidate.attestationStatus !== "COMPLETED"
+                  ? "COMPLETED"
+                  : candidate.attestationStatus
               }
-              disabled={readOnly}
+              onValueChange={handleAttestationChange}
+              disabled={readOnly || !pccCompleted}
             >
               <SelectTrigger>
                 <SelectValue />
@@ -164,43 +271,34 @@ export function CandidateDetailClient({ id }: { id: string }) {
                 <SelectItem value="COMPLETED">Completed</SelectItem>
               </SelectContent>
             </Select>
+            {!pccCompleted && (
+              <p className="text-xs text-amber-700">
+                Complete PCC status first to enable attestation updates.
+              </p>
+            )}
           </div>
         </div>
-
-        <PccStatusField
-          pccStatus={candidate.pccStatus}
-          pccReason={candidate.pccReason}
-          pccReferenceNumber={candidate.pccReferenceNumber}
-          pccDispatchNumber={candidate.pccDispatchNumber}
-          disabled={readOnly}
-          onChange={(field, value) => statusMutation.mutate({ [field]: value })}
-        />
       </section>
 
-      <section className="rounded-lg border p-4 space-y-4">
-        <h2 className="font-semibold">Attestation documents</h2>
-        <AttestationUpload
-          candidateId={id}
-          attestationStatus={candidate.attestationStatus}
-          files={candidate.attestationFiles}
-          readOnly={readOnly}
-        />
-      </section>
-
-      <section className="rounded-lg border p-4 space-y-4">
-        <div className="flex justify-between items-center">
-          <h2 className="font-semibold">Expenses</h2>
-          <p className="text-lg font-bold">
-            Total: {formatCurrency(candidate.expenseTotal)}
-          </p>
-        </div>
-        <ExpenseTable
-          candidateId={id}
-          expenses={candidate.expenses}
-          autoExpense={candidate.autoExpense}
-          readOnly={readOnly}
-        />
-      </section>
+      {showAttestationSection && (
+        <section className="rounded-lg border p-4 space-y-4">
+          <div>
+            <h2 className="font-semibold">Attestation documents</h2>
+            <p className="text-sm text-muted-foreground mt-1">
+              Upload attestation reports with PCC approval details. Each file
+              stores the approved date, reference, and dispatch numbers.
+            </p>
+          </div>
+          <AttestationUpload
+            candidateId={id}
+            attestationStatus={candidate.attestationStatus}
+            pccCompleted={pccCompleted}
+            files={candidate.attestationFiles ?? []}
+            readOnly={readOnly}
+            showUploadForm={pendingAttestationComplete}
+          />
+        </section>
+      )}
 
       <AuditLogPanel logs={candidate.auditLogs} />
     </div>

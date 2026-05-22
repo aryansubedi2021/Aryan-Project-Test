@@ -40,7 +40,7 @@ function LoginForm() {
       <CardHeader>
         <CardTitle>Aryan Tracker</CardTitle>
         <p className="text-sm text-muted-foreground">
-          Sign in to manage candidates and expenses
+          Sign in to manage candidates and finance
         </p>
       </CardHeader>
       <CardContent>

@@ -1,10 +1,9 @@
 "use client";
 
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState, useEffect } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Select,
@@ -28,17 +27,6 @@ import {
 } from "@/components/ui/alert-dialog";
 
 export default function SettingsPage() {
-  const queryClient = useQueryClient();
-
-  const { data: settings } = useQuery({
-    queryKey: ["settings"],
-    queryFn: async () => {
-      const res = await fetch("/api/settings");
-      if (!res.ok) throw new Error("Failed");
-      return res.json();
-    },
-  });
-
   const { data: users, refetch: refetchUsers } = useQuery({
     queryKey: ["users"],
     queryFn: async () => {
@@ -47,34 +35,6 @@ export default function SettingsPage() {
       return res.json();
     },
   });
-
-  const [received, setReceived] = useState("");
-  const [aryanFee, setAryanFee] = useState("");
-  const [attestationFee, setAttestationFee] = useState("");
-
-  const settingsMutation = useMutation({
-    mutationFn: async (body: Record<string, number>) => {
-      const res = await fetch("/api/settings", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      });
-      if (!res.ok) throw new Error("Save failed");
-    },
-    onSuccess: () => {
-      toast({ title: "Settings saved" });
-      queryClient.invalidateQueries({ queryKey: ["settings"] });
-      queryClient.invalidateQueries({ queryKey: ["dashboard"] });
-    },
-  });
-
-  useEffect(() => {
-    if (settings) {
-      setReceived(String(settings.received_amount));
-      setAryanFee(String(settings.aryan_completed_fee));
-      setAttestationFee(String(settings.attestation_completed_fee));
-    }
-  }, [settings]);
 
   const [newUser, setNewUser] = useState({
     name: "",
@@ -110,59 +70,18 @@ export default function SettingsPage() {
   }
 
   return (
-    <div className="space-y-8 max-w-2xl">
-      <div>
-        <h1 className="text-2xl font-bold">Settings</h1>
-        <p className="text-muted-foreground">Admin configuration</p>
+    <div className="space-y-6 max-w-3xl">
+      <div className="rounded-lg border bg-white p-5 shadow-sm">
+        <p className="text-xs font-semibold uppercase text-slate-500">
+          Administration
+        </p>
+        <h1 className="mt-1 text-2xl font-bold text-slate-950">Settings</h1>
+        <p className="text-sm text-muted-foreground">
+          Manage users and access levels.
+        </p>
       </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-lg">Financial settings</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="space-y-2">
-            <Label>Global received amount (Rs.)</Label>
-            <Input
-              type="number"
-              min="0"
-              value={received || settings?.received_amount}
-              onChange={(e) => setReceived(e.target.value)}
-            />
-          </div>
-          <div className="space-y-2">
-            <Label>Aryan completed fee (Rs.)</Label>
-            <Input
-              type="number"
-              min="0"
-              value={aryanFee || settings?.aryan_completed_fee}
-              onChange={(e) => setAryanFee(e.target.value)}
-            />
-          </div>
-          <div className="space-y-2">
-            <Label>Attestation completed fee (Rs.)</Label>
-            <Input
-              type="number"
-              min="0"
-              value={attestationFee || settings?.attestation_completed_fee}
-              onChange={(e) => setAttestationFee(e.target.value)}
-            />
-          </div>
-          <Button
-            onClick={() =>
-              settingsMutation.mutate({
-                received_amount: parseFloat(received || "0"),
-                aryan_completed_fee: parseFloat(aryanFee || "500"),
-                attestation_completed_fee: parseFloat(attestationFee || "500"),
-              })
-            }
-          >
-            Save settings
-          </Button>
-        </CardContent>
-      </Card>
-
-      <Card>
+      <Card className="rounded-lg shadow-sm">
         <CardHeader>
           <CardTitle className="text-lg">User management</CardTitle>
         </CardHeader>

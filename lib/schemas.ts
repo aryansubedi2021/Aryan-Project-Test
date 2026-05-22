@@ -26,11 +26,16 @@ export const statusUpdateSchema = z.object({
     .enum(["COMPLETED", "PENDING", "HOLD", "INCOMPLETE_DOCUMENT"])
     .optional(),
   pccReason: z.string().optional().nullable(),
-  pccReferenceNumber: z.string().optional().nullable(),
-  pccDispatchNumber: z.string().optional().nullable(),
   attestationStatus: z
     .enum(["PENDING", "NOT_REQUIRED", "COMPLETED"])
     .optional(),
+});
+
+export const attestationUploadSchema = z.object({
+  pccApprovedDate: z.string().min(1, "PCC approved date is required"),
+  approveDate: z.string().min(1, "Approve date is required"),
+  referenceNumber: z.string().min(1, "Reference number is required"),
+  dispatchNumber: z.string().min(1, "Dispatch number is required"),
 });
 
 export const bulkStatusSchema = z.object({
@@ -41,17 +46,10 @@ export const bulkStatusSchema = z.object({
     .optional(),
 });
 
-export const expenseSchema = z.object({
-  particulars: z.string().min(1),
-  rate: z.coerce.number().positive(),
-  quantity: z.coerce.number().int().positive(),
-  expenseDate: z.string().optional(),
-});
-
-export const settingsSchema = z.object({
-  received_amount: z.coerce.number().min(0).optional(),
-  aryan_completed_fee: z.coerce.number().min(0).optional(),
-  attestation_completed_fee: z.coerce.number().min(0).optional(),
+export const receivedMoneySchema = z.object({
+  amount: z.coerce.number().positive("Amount must be greater than 0"),
+  receivedDate: z.string().min(1, "Received date is required"),
+  notes: z.string().optional().nullable(),
 });
 
 export const userSchema = z.object({
@@ -63,4 +61,5 @@ export const userSchema = z.object({
 
 export type CandidateInput = z.infer<typeof candidateSchema>;
 export type StatusUpdateInput = z.infer<typeof statusUpdateSchema>;
-export type ExpenseInput = z.infer<typeof expenseSchema>;
+export type AttestationUploadInput = z.infer<typeof attestationUploadSchema>;
+export type ReceivedMoneyInput = z.infer<typeof receivedMoneySchema>;

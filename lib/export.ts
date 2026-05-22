@@ -1,10 +1,9 @@
 import * as XLSX from "xlsx";
-import type { Candidate, Expense } from "@prisma/client";
+import type { Candidate } from "@prisma/client";
+import { getAttestationExpiryDate } from "@/lib/attestation";
 
 export type ExportCandidate = Candidate & {
-  expenses: Expense[];
-  expenseTotal: number;
-  autoExpense: number;
+  expenses: number;
 };
 
 export function buildCandidatesExcel(candidates: ExportCandidate[]): Buffer {
@@ -19,12 +18,16 @@ export function buildCandidatesExcel(candidates: ExportCandidate[]): Buffer {
     "Aryan Status": c.aryanStatus,
     "PCC Status": c.pccStatus,
     "PCC Reason": c.pccReason ?? "",
+    "PCC Approved Date": c.pccApprovedDate
+      ? c.pccApprovedDate.toISOString().split("T")[0]
+      : "",
     "PCC Reference": c.pccReferenceNumber ?? "",
     "PCC Dispatch": c.pccDispatchNumber ?? "",
     "Attestation Status": c.attestationStatus,
-    "Auto Expenses": c.autoExpense,
-    "Additional Expenses": c.expenses.reduce((s, e) => s + Number(e.total), 0),
-    "Total Expenses": c.expenseTotal,
+    "Attestation Expiry": c.pccApprovedDate
+      ? getAttestationExpiryDate(c.pccApprovedDate).toISOString().split("T")[0]
+      : "",
+    Expenses: c.expenses,
     Notes: c.notes ?? "",
   }));
 

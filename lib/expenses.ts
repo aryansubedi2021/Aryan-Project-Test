@@ -1,39 +1,39 @@
-import type { Candidate, Expense } from "@prisma/client";
-import { getExpenseFees } from "@/lib/settings";
+import type { Candidate } from "@prisma/client";
 
-export type CandidateWithExpenses = Candidate & { expenses: Expense[] };
+export const COMPLETED_STATUS_FEE = 500;
 
-export async function getAutoExpenseTotal(
-  candidate: Pick<Candidate, "aryanStatus" | "attestationStatus">
-): Promise<number> {
-  const { aryanFee, attestationFee } = await getExpenseFees();
+type ExpenseCandidate = Pick<Candidate, "aryanStatus" | "attestationStatus">;
+
+export function getAutoExpenseTotal(candidate: ExpenseCandidate): number {
   let total = 0;
-  if (candidate.aryanStatus === "COMPLETED") total += aryanFee;
-  if (candidate.attestationStatus === "COMPLETED") total += attestationFee;
+  if (candidate.aryanStatus === "COMPLETED") total += COMPLETED_STATUS_FEE;
+  if (candidate.attestationStatus === "COMPLETED") total += COMPLETED_STATUS_FEE;
   return total;
 }
 
-export function getManualExpenseTotal(expenses: Expense[]): number {
-  return expenses.reduce((sum, e) => sum + Number(e.total), 0);
+export function getCandidateExpenseTotal(candidate: ExpenseCandidate): number {
+  return getAutoExpenseTotal(candidate);
 }
 
-export async function getCandidateExpenseTotal(
-  candidate: CandidateWithExpenses
-): Promise<number> {
-  const auto = await getAutoExpenseTotal(candidate);
-  const manual = getManualExpenseTotal(candidate.expenses);
-  return auto + manual;
-}
-
-export async function getGlobalExpenseTotals(
-  candidates: CandidateWithExpenses[]
-): Promise<{ totalExpenses: number; perCandidate: Map<string, number> }> {
+export function getGlobalExpenseTotals(
+  candidates: Array<ExpenseCandidate & { id: string }>
+): { totalExpenses: number; perCandidate: Map<string, number> } {
   const perCandidate = new Map<string, number>();
   let totalExpenses = 0;
   for (const c of candidates) {
-    const total = await getCandidateExpenseTotal(c);
+    const total = getCandidateExpenseTotal(c);
     perCandidate.set(c.id, total);
     totalExpenses += total;
   }
   return { totalExpenses, perCandidate };
+}
+
+export function sumExpenseTotals(
+  candidates: ExpenseCandidate[]
+): number {
+  let total = 0;
+  for (const c of candidates) {
+    total += getCandidateExpenseTotal(c);
+  }
+  return total;
 }

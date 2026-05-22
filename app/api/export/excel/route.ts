@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { requireAuth } from "@/lib/auth-helpers";
-import { getCandidateExpenseTotal, getAutoExpenseTotal } from "@/lib/expenses";
+import { getCandidateExpenseTotal } from "@/lib/expenses";
 import { buildCandidatesExcel } from "@/lib/export";
 
 export async function GET() {
@@ -9,17 +9,13 @@ export async function GET() {
   if (error) return error;
 
   const candidates = await prisma.candidate.findMany({
-    include: { expenses: true },
     orderBy: { name: "asc" },
   });
 
-  const exportData = await Promise.all(
-    candidates.map(async (c) => ({
-      ...c,
-      expenseTotal: await getCandidateExpenseTotal(c),
-      autoExpense: await getAutoExpenseTotal(c),
-    }))
-  );
+  const exportData = candidates.map((c) => ({
+    ...c,
+    expenses: getCandidateExpenseTotal(c),
+  }));
 
   const buffer = buildCandidatesExcel(exportData);
 
